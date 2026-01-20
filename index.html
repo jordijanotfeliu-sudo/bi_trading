@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>BI Trading (Google Sheets)</title>
+
+  <!-- Plotly (gràfics) -->
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#0b0f14;
+      --panel:#111827;
+      --panel2:#0f172a;
+      --text:#e5e7eb;
+      --muted:#9ca3af;
+      --border:#243244;
+      --good:#22c55e;
+      --bad:#ef4444;
+    }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+      background:var(--bg);
+      color:var(--text);
+    }
+    header{
+      padding:18px 20px;
+      border-bottom:1px solid var(--border);
+      background:linear-gradient(180deg, rgba(17,24,39,0.9), rgba(11,15,20,0.9));
+      position:sticky; top:0; z-index:10;
+      backdrop-filter: blur(6px);
+    }
+    .wrap{ max-width:1200px; margin:0 auto; }
+    h1{ font-size:18px; margin:0 0 6px 0; font-weight:600; }
+    .sub{ color:var(--muted); font-size:12px; }
+
+    .grid{
+      display:grid;
+      gap:14px;
+      padding:16px 20px 26px;
+    }
+    .filters{
+      display:grid;
+      grid-template-columns: repeat(4, minmax(160px, 1fr));
+      gap:10px;
+    }
+    .card{
+      background:var(--panel);
+      border:1px solid var(--border);
+      border-radius:14px;
+      padding:14px;
+    }
+    label{ display:block; font-size:12px; color:var(--muted); margin-bottom:6px; }
+    select, input{
+      width:100%;
+      padding:10px 10px;
+      border-radius:10px;
+      border:1px solid var(--border);
+      background:var(--panel2);
+      color:var(--text);
+      outline:none;
+    }
+    .kpis{
+      display:grid;
+      grid-template-columns: repeat(4, minmax(160px, 1fr));
+      gap:10px;
+    }
+    .kpi .v{ font-size:18px; font-weight:700; margin-top:8px; }
+    .kpi .v.good{ color:var(--good); }
+    .kpi .v.bad{ color:var(--bad); }
+
+    .charts{
+      display:grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap:10px;
+      align-items:stretch;
+    }
+    .chart{ height:360px; }
+
+    .row2{
+      display:flex;
+      align-items:flex-end;
+      justify-content:space-between;
+      gap:10px;
+      margin-bottom:10px;
+    }
+    .row2 .muted{ margin:0; }
+    .seg{
+      display:flex;
+      gap:8px;
+      align-items:center;
+    }
+    .seg label{
+      margin:0;
+      font-size:12px;
+      color:var(--muted);
+    }
+    .seg select{
+      width:auto;
+      min-width:120px;
+      padding:8px 10px;
+    }
+
+    table{
+      width:100%;
+      border-collapse:collapse;
+      font-size:12px;
+    }
+    th, td{
+      padding:10px 8px;
+      border-bottom:1px solid rgba(36,50,68,0.6);
+      vertical-align:top;
+      white-space:nowrap;
+    }
+    th{ color:var(--muted); font-weight:600; text-align:left; }
+    td.notes{
+      white-space:normal;
+      max-width:420px;
+      color:var(--muted);
+    }
+    .pill{
+      display:inline-block; padding:3px 8px; border-radius:999px;
+      border:1px solid var(--border); color:var(--muted);
+      font-size:11px;
+    }
+    .right{ text-align:right; }
+    .muted{ color:var(--muted); }
+    .row-good{ color:var(--good); }
+    .row-bad{ color:var(--bad); }
+    .footer-note{ color:var(--muted); font-size:12px; margin-top:10px; }
+  </style>
+</head>
+
+<body>
+<header>
+  <div class="wrap">
+    <h1>BI Trading — Operacions</h1>
+    <div class="sub">Tema fosc · KPIs + Equity/Drawdown + Distribució RENT · Dades des de Google Sheets (CSV)</div>
+  </div>
+</header>
+
+<main class="wrap grid">
+  <div class="card">
+    <div class="filters">
+      <div>
+        <label>Mes</label>
+        <select id="f_month"></select>
+      </div>
+      <div>
+        <label>Estratègia</label>
+        <select id="f_strategy"></select>
+      </div>
+      <div>
+        <label>Símbol</label>
+        <select id="f_symbol"></select>
+      </div>
+      <div>
+        <label>MCAP (M) mínim</label>
+        <input id="f_mcap_min" type="number" placeholder="p.ex. 0" />
+      </div>
+    </div>
+    <div class="footer-note">
+      Nota: per login i privacitat real, cal backend. Aquest HTML funciona amb la fulla publicada (CSV).
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="card kpi"><div class="muted">PnL total (USD)</div><div class="v" id="k_pnl">—</div></div>
+    <div class="card kpi"><div class="muted">Nombre d’operacions</div><div class="v" id="k_n">—</div></div>
+    <div class="card kpi"><div class="muted">Win rate</div><div class="v" id="k_wr">—</div></div>
+    <div class="card kpi"><div class="muted">Profit factor</div><div class="v" id="k_pf">—</div></div>
+
+    <div class="card kpi"><div class="muted">Expectativa (R)</div><div class="v" id="k_exp">—</div></div>
+    <div class="card kpi"><div class="muted">PnL mitjà (USD)</div><div class="v" id="k_pnl_avg">—</div></div>
+    <div class="card kpi"><div class="muted">Màxim drawdown (USD)</div><div class="v" id="k_mdd">—</div></div>
+    <div class="card kpi"><div class="muted">Ratxa màx. pèrdues</div><div class="v" id="k_ls">—</div></div>
+  </div>
+
+  <div class="charts">
+    <div class="card">
+      <div class="muted" style="margin-bottom:10px;">Equity curve + Drawdown (separats)</div>
+      <div id="chart_equity" class="chart" style="height:240px;"></div>
+      <div id="chart_dd" class="chart" style="height:200px; margin-top:8px;"></div>
+    </div>
+
+    <div class="card">
+      <!-- CHANGE: selector d’agrupació Y per Dies/Mesos/Anys -->
+      <div class="row2">
+        <div class="muted">Distribució de RENT (punts)</div>
+        <div class="seg">
+          <label for="g_level">Agrupa per</label>
+          <select id="g_level">
+            <option value="day">Dies</option>
+            <option value="month" selected>Mesos</option>
+            <option value="year">Anys</option>
+          </select>
+        </div>
+      </div>
+      <div id="chart_scatter" class="chart"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="muted" style="margin-bottom:10px;">Journal (últimes 50 operacions filtrades)</div>
+    <div style="overflow:auto;">
+      <table id="tbl"></table>
+    </div>
+  </div>
+</main>
+
+<script>
+  const CSV_URL = "https://docs.google.com/spreadsheets/d/1Tr8A0fIM2AWHO9rJADyT7qoiHBMgsVh2cl7GNJoh8V0/gviz/tq?tqx=out:csv&sheet=Operacions";
+
+  function parseCSV(text){
+    const rows = [];
+    let row = [], cur = "", inQ = false;
+    for (let i=0;i<text.length;i++){
+      const c = text[i];
+      if (c === '"') {
+        if (inQ && text[i+1] === '"') { cur += '"'; i++; }
+        else inQ = !inQ;
+      } else if (c === ',' && !inQ) {
+        row.push(cur); cur = "";
+      } else if ((c === '\n' || c === '\r') && !inQ) {
+        if (c === '\r' && text[i+1] === '\n') i++;
+        row.push(cur);
+        if (row.some(x => x !== "")) rows.push(row);
+        row = []; cur = "";
+      } else {
+        cur += c;
+      }
+    }
+    row.push(cur);
+    if (row.some(x => x !== "")) rows.push(row);
+    return rows;
+  }
+
+  function toNum(v){
+    if (v === null || v === undefined) return null;
+    const s = String(v).trim();
+    if (!s) return null;
+    const cleaned = s.replace('%','').replace(/\s/g,'').replace(',', '.');
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function toISODate(dmy){
+    const s = String(dmy || "").trim();
+    const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (!m) return null;
+    const dd = m[1].padStart(2,'0');
+    const mm = m[2].padStart(2,'0');
+    return `${m[3]}-${mm}-${dd}`;
+  }
+
+  function monthKey(iso){ return iso ? iso.slice(0,7) : "0000-00"; }
+  function yearKey(iso){ return iso ? iso.slice(0,4) : "0000"; }
+
+  // CHANGE: nivell d’agrupació per eix Y
+  function groupKey(isoDate, level){
+    if (!isoDate) return "0000";
+    if (level === "day") return isoDate;        // YYYY-MM-DD
+    if (level === "year") return yearKey(isoDate); // YYYY
+    return monthKey(isoDate);                   // YYYY-MM
+  }
+
+  function fmt(n, digits=2){
+    if (n === null || n === undefined || !Number.isFinite(n)) return "—";
+    return n.toLocaleString("ca-ES", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+  }
+
+  function pct(n, digits=1){
+    if (n === null || n === undefined || !Number.isFinite(n)) return "—";
+    return (n*100).toLocaleString("ca-ES", { maximumFractionDigits: digits, minimumFractionDigits: digits }) + "%";
+  }
+
+  function setKpi(id, value, cls){
+    const el = document.getElementById(id);
+    el.textContent = value;
+    el.classList.remove("good","bad");
+    if (cls) el.classList.add(cls);
+  }
+
+  function computeMaxLossStreak(trades){
+    let cur=0, max=0;
+    for (const t of trades){
+      if ((t.pnl_usd ?? 0) < 0){ cur++; max=Math.max(max,cur); }
+      else cur=0;
+    }
+    return max;
+  }
+
+  let ALL = [];
+
+  async function load(){
+    const res = await fetch(CSV_URL, { cache: "no-store" });
+    if (!res.ok) throw new Error("No puc llegir el CSV. Has publicat la fulla?");
+    const text = await res.text();
+    const rows = parseCSV(text);
+    const header = rows[0].map(h => String(h).trim());
+    const data = rows.slice(1);
+
+    const idx = (name) => header.findIndex(h => h.toUpperCase() === name.toUpperCase());
+
+    const iDATA = idx("DATA");
+    const iSYMBOL = idx("SYMBOL");
+    const iENT = idx("ENT");
+    const iSL = idx("SL");
+    const iTP = idx("TP");
+    const iSHARES = idx("SHARES");
+    const iSLP = idx("% SL");
+    const iRENT = idx("RENT");
+    const iPNL = idx("GUANY USD");
+    const iFIRST = idx("FIRST UP");
+    const iMCAP = idx("MCAP (M)");
+    const iSTR = idx("STRATEGY");
+    const iOBS1 = idx("Obs");
+    const iOBS2 = idx("OBSERVACIONS");
+
+    const trades = [];
+    for (let r=0;r<data.length;r++){
+      const row = data[r];
+      const date = toISODate(row[iDATA]);
+      const symbol = String(row[iSYMBOL]||"").trim().toUpperCase();
+      const strategy = String(row[iSTR]||"").trim().toUpperCase();
+
+      const entry = toNum(row[iENT]);
+      const shares = toNum(row[iSHARES]);
+
+      const sl_pct = toNum(row[iSLP]);
+      const rent_pct = toNum(row[iRENT]);
+      const pnl_usd = toNum(row[iPNL]);
+      const first_up_pct = toNum(row[iFIRST]);
+
+      const mcap_musd = toNum(row[iMCAP]);
+
+      // base requerida
+      if (!date || !symbol || !strategy || entry===null || shares===null || rent_pct===null || pnl_usd===null) continue;
+
+      const r_multiple = (sl_pct && sl_pct !== 0) ? (rent_pct / sl_pct) : null;
+
+      const obs1 = (iOBS1 >= 0 && row[iOBS1]) ? String(row[iOBS1]).trim() : "";
+      const obs2 = (iOBS2 >= 0 && row[iOBS2]) ? String(row[iOBS2]).trim() : "";
+      const notes = (obs2 || obs1) ? (obs2 || obs1) : "";
+
+      trades.push({
+        trade_id: `${date.replaceAll("-","")}_${symbol}_${r+2}`,
+        date, symbol, strategy,
+        entry,
+        sl: toNum(row[iSL]),
+        tp: toNum(row[iTP]),
+        shares,
+        sl_pct,
+        rent_pct,
+        pnl_usd,
+        first_up_pct,
+        mcap_musd,
+        notes,
+        r_multiple
+      });
+    }
+
+    trades.sort((a,b)=> a.date===b.date ? a.trade_id.localeCompare(b.trade_id) : a.date.localeCompare(b.date));
+
+    let eq=0, peak=0;
+    for (const t of trades){
+      eq += (t.pnl_usd ?? 0);
+      peak = Math.max(peak, eq);
+      t.equity_usd = eq;
+      t.drawdown_usd = eq - peak;
+    }
+
+    ALL = trades;
+    initFilters();
+
+    // CHANGE: re-render scatter quan canvies nivell (dies/mesos/anys)
+    document.getElementById("g_level").addEventListener("change", render);
+
+    render();
+  }
+
+  function initFilters(){
+    const months = Array.from(new Set(ALL.map(t => monthKey(t.date)))).sort();
+    const strategies = Array.from(new Set(ALL.map(t => t.strategy))).sort();
+    const symbols = Array.from(new Set(ALL.map(t => t.symbol))).sort();
+
+    const fMonth = document.getElementById("f_month");
+    const fStr = document.getElementById("f_strategy");
+    const fSym = document.getElementById("f_symbol");
+
+    fMonth.innerHTML = `<option value="">Tots</option>` + months.map(m=>`<option value="${m}">${m}</option>`).join("");
+    fStr.innerHTML = `<option value="">Totes</option>` + strategies.map(s=>`<option value="${s}">${s}</option>`).join("");
+    fSym.innerHTML = `<option value="">Tots</option>` + symbols.map(s=>`<option value="${s}">${s}</option>`).join("");
+
+    fMonth.addEventListener("change", render);
+    fStr.addEventListener("change", render);
+    fSym.addEventListener("change", render);
+    document.getElementById("f_mcap_min").addEventListener("input", render);
+  }
+
+  function getFiltered(){
+    const m = document.getElementById("f_month").value;
+    const st = document.getElementById("f_strategy").value;
+    const sy = document.getElementById("f_symbol").value;
+    const mcapMin = toNum(document.getElementById("f_mcap_min").value) ?? null;
+
+    return ALL.filter(t => {
+      if (m && monthKey(t.date) !== m) return false;
+      if (st && t.strategy !== st) return false;
+      if (sy && t.symbol !== sy) return false;
+      if (mcapMin !== null && (t.mcap_musd === null || t.mcap_musd < mcapMin)) return false;
+      return true;
+    });
+  }
+
+  function render(){
+    const trades = getFiltered();
+
+    // KPIs
+    const n = trades.length;
+    const pnlTotal = trades.reduce((s,t)=> s+(t.pnl_usd??0), 0);
+    const pnlAvg = n ? pnlTotal/n : 0;
+
+    const wins = trades.filter(t => (t.pnl_usd??0) > 0);
+    const losses = trades.filter(t => (t.pnl_usd??0) < 0);
+    const winRate = n ? wins.length/n : 0;
+
+    const sumWins = wins.reduce((s,t)=> s+(t.pnl_usd??0), 0);
+    const sumLossAbs = Math.abs(losses.reduce((s,t)=> s+(t.pnl_usd??0), 0));
+    const pf = sumLossAbs === 0 ? null : sumWins/sumLossAbs;
+
+    const rVals = trades.map(t=>t.r_multiple).filter(x=> x!==null && Number.isFinite(x));
+    const expR = rVals.length ? rVals.reduce((s,x)=>s+x,0)/rVals.length : null;
+
+    const maxDD = trades.reduce((m,t)=> Math.min(m, t.drawdown_usd ?? 0), 0);
+    const maxLS = computeMaxLossStreak(trades);
+
+    setKpi("k_pnl", fmt(pnlTotal, 2), pnlTotal>0 ? "good" : (pnlTotal<0 ? "bad" : ""));
+    setKpi("k_n", String(n));
+    setKpi("k_wr", pct(winRate, 1));
+    setKpi("k_pf", pf===null ? "—" : fmt(pf, 2));
+    setKpi("k_exp", expR===null ? "—" : fmt(expR, 2));
+    setKpi("k_pnl_avg", fmt(pnlAvg, 2), pnlAvg>0 ? "good" : (pnlAvg<0 ? "bad" : ""));
+    setKpi("k_mdd", fmt(maxDD, 2), maxDD<0 ? "bad" : "");
+    setKpi("k_ls", String(maxLS));
+
+    renderEquity(trades);
+    renderRentScatter(trades);
+    renderTable(trades);
+  }
+
+  function renderEquity(trades){
+    const x = trades.map(t=>t.date);
+    const eq = trades.map(t=>t.equity_usd ?? 0);
+    const dd = trades.map(t=>t.drawdown_usd ?? 0);
+
+    const baseLayout = {
+      paper_bgcolor:"rgba(0,0,0,0)",
+      plot_bgcolor:"rgba(0,0,0,0)",
+      margin:{ l:50, r:20, t:10, b:40 },
+      xaxis:{ gridcolor:"rgba(36,50,68,0.35)", tickfont:{ color:"#9ca3af" } },
+      yaxis:{ gridcolor:"rgba(36,50,68,0.35)", tickfont:{ color:"#9ca3af" }, zeroline:false },
+      legend:{ font:{ color:"#9ca3af" }, orientation:"h", y:-0.25 },
+    };
+
+    Plotly.newPlot(
+      "chart_equity",
+      [{ x, y:eq, type:"scatter", mode:"lines", name:"Equity (USD)" }],
+      { ...baseLayout, yaxis:{ ...baseLayout.yaxis, title:{ text:"USD", font:{ color:"#9ca3af" } } } },
+      { displayModeBar:false, responsive:true }
+    );
+
+    Plotly.newPlot(
+      "chart_dd",
+      [{ x, y:dd, type:"scatter", mode:"lines", name:"Drawdown (USD)" }],
+      {
+        ...baseLayout,
+        margin:{ l:50, r:20, t:10, b:35 },
+        xaxis:{ ...baseLayout.xaxis, title:{ text:"Data", font:{ color:"#9ca3af" } } },
+        yaxis:{ ...baseLayout.yaxis, title:{ text:"USD", font:{ color:"#9ca3af" } } }
+      },
+      { displayModeBar:false, responsive:true }
+    );
+  }
+
+  // CHANGE: tooltip més petit i minimalista (sense notes)
+  function renderRentScatter(trades){
+    const level = document.getElementById("g_level").value; // day|month|year
+
+    const y = trades.map(t => groupKey(t.date, level));
+    const x = trades.map(t => t.rent_pct ?? null);
+    const pnl = trades.map(t => t.pnl_usd ?? 0);
+
+    const colors = pnl.map(v => (v >= 0 ? "#22c55e" : "#ef4444"));
+
+    // Tooltip minimal: symbol + date + rent + usd
+    const hoverText = trades.map(t => {
+      const rent = t.rent_pct===null ? "—" : fmt(t.rent_pct,2) + "%";
+      const usd = t.pnl_usd===null ? "—" : fmt(t.pnl_usd,2) + " USD";
+      return `<b>${t.symbol}</b> <span style="color:#9ca3af">(${t.strategy})</span><br>` +
+             `<span style="color:#9ca3af">${t.date}</span><br>` +
+             `RENT: ${rent}<br>` +
+             `GUANY: ${usd}`;
+    });
+
+    const trace = {
+      x, y,
+      type: "scatter",
+      mode: "markers",
+      marker: { size: 8, color: colors, line: { width: 0 } },
+      text: hoverText,
+      hovertemplate: "<span style='font-size:11px; line-height:1.25'>%{text}</span><extra></extra>",
+      name: "Trades"
+    };
+
+    const yTitle = (level === "day") ? "Dia" : (level === "year") ? "Any" : "Mes";
+
+    const layout = {
+      paper_bgcolor:"rgba(0,0,0,0)",
+      plot_bgcolor:"rgba(0,0,0,0)",
+      margin:{ l:90, r:20, t:10, b:50 },
+      xaxis:{
+        title:{ text:"RENT (%)", font:{ color:"#9ca3af" } },
+        gridcolor:"rgba(36,50,68,0.35)",
+        tickfont:{ color:"#9ca3af" },
+        zeroline:false
+      },
+      yaxis:{
+        title:{ text:yTitle, font:{ color:"#9ca3af" } },
+        type:"category",
+        categoryorder:"category ascending",
+        gridcolor:"rgba(36,50,68,0.20)",
+        tickfont:{ color:"#9ca3af" }
+      },
+      showlegend:false
+    };
+
+    Plotly.newPlot("chart_scatter", [trace], layout, { displayModeBar:false, responsive:true });
+  }
+
+  // CHANGE: Journal afegeix Rentabilitat%, %SL i First UP%
+  function renderTable(trades){
+    const tbl = document.getElementById("tbl");
+    const last = trades.slice(-50).reverse();
+
+    tbl.innerHTML = `
+      <thead>
+        <tr>
+          <th>Data</th>
+          <th>Símbol</th>
+          <th>Estratègia</th>
+          <th class="right">Rent. %</th>
+          <th class="right">%SL</th>
+          <th class="right">First UP %</th>
+          <th class="right">PnL (USD)</th>
+          <th class="right">MCAP (M)</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${last.map(t=>{
+          const pnl = t.pnl_usd ?? 0;
+          const cls = pnl>0 ? "row-good" : (pnl<0 ? "row-bad" : "");
+          const first = (t.first_up_pct===null || !Number.isFinite(t.first_up_pct)) ? "—" : fmt(t.first_up_pct,2) + "%";
+          const rent = (t.rent_pct===null || !Number.isFinite(t.rent_pct)) ? "—" : fmt(t.rent_pct,2) + "%";
+          const slp  = (t.sl_pct===null || !Number.isFinite(t.sl_pct)) ? "—" : fmt(t.sl_pct,2) + "%";
+
+          return `
+            <tr>
+              <td>${t.date}</td>
+              <td><span class="pill">${t.symbol}</span></td>
+              <td>${t.strategy}</td>
+              <td class="right">${rent}</td>
+              <td class="right">${slp}</td>
+              <td class="right">${first}</td>
+              <td class="right ${cls}">${fmt(pnl,2)}</td>
+              <td class="right">${t.mcap_musd===null ? "—" : fmt(t.mcap_musd,0)}</td>
+              <td class="notes">${(t.notes||"").replaceAll("<","&lt;").replaceAll(">","&gt;")}</td>
+            </tr>
+          `;
+        }).join("")}
+      </tbody>
+    `;
+  }
+
+  load().catch(err=>{
+    alert("Error carregant dades: " + err.message + "\n\nSolució habitual: obre el fitxer via http://localhost (no file://) i assegura que el CSV és accessible.");
+    console.error(err);
+  });
+</script>
+</body>
+</html>
