@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>BI Trading (Google Sheets)</title>
+  <title>BI Trading - Operacions JJ</title>
 
-  <!-- Plotly (gràfics) -->
+  <!-- Plotly -->
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 
   <style>
@@ -16,8 +16,9 @@
       --text:#e5e7eb;
       --muted:#9ca3af;
       --border:#243244;
-      --good:#22c55e;
-      --bad:#ef4444;
+      --good:#22c55e;     /* verd */
+      --bad:#ef4444;      /* vermell */
+      --equity:#facc15;   /* groc */
     }
     *{ box-sizing:border-box; }
     body{
@@ -34,18 +35,12 @@
       backdrop-filter: blur(6px);
     }
     .wrap{ max-width:1200px; margin:0 auto; }
-    h1{ font-size:18px; margin:0 0 6px 0; font-weight:600; }
-    .sub{ color:var(--muted); font-size:12px; }
+    h1{ font-size:18px; margin:0; font-weight:600; }
 
     .grid{
       display:grid;
       gap:14px;
       padding:16px 20px 26px;
-    }
-    .filters{
-      display:grid;
-      grid-template-columns: repeat(4, minmax(160px, 1fr));
-      gap:10px;
     }
     .card{
       background:var(--panel);
@@ -53,6 +48,7 @@
       border-radius:14px;
       padding:14px;
     }
+
     label{ display:block; font-size:12px; color:var(--muted); margin-bottom:6px; }
     select, input{
       width:100%;
@@ -63,6 +59,16 @@
       color:var(--text);
       outline:none;
     }
+
+    /* Filters in one row (desktop) */
+    .filters{
+      display:grid;
+      grid-template-columns: repeat(8, minmax(120px, 1fr));
+      gap:10px;
+      align-items:end;
+    }
+
+    /* === KPIs === */
     .kpis{
       display:grid;
       grid-template-columns: repeat(4, minmax(160px, 1fr));
@@ -72,9 +78,15 @@
     .kpi .v.good{ color:var(--good); }
     .kpi .v.bad{ color:var(--bad); }
 
-    .charts{
+    /* === CHART LAYOUT === */
+    .charts-full{
       display:grid;
-      grid-template-columns: 1.5fr 1fr;
+      grid-template-columns: 1fr;
+      gap:10px;
+    }
+    .charts-row{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
       gap:10px;
       align-items:stretch;
     }
@@ -87,7 +99,6 @@
       gap:10px;
       margin-bottom:10px;
     }
-    .row2 .muted{ margin:0; }
     .seg{
       display:flex;
       gap:8px;
@@ -104,6 +115,7 @@
       padding:8px 10px;
     }
 
+    /* === TABLE === */
     table{
       width:100%;
       border-collapse:collapse;
@@ -130,21 +142,36 @@
     .muted{ color:var(--muted); }
     .row-good{ color:var(--good); }
     .row-bad{ color:var(--bad); }
-    .footer-note{ color:var(--muted); font-size:12px; margin-top:10px; }
+
+    @media (max-width: 1200px){
+      .filters{ grid-template-columns: repeat(4, minmax(160px, 1fr)); }
+    }
+    @media (max-width: 980px){
+      .filters{ grid-template-columns: repeat(2, minmax(160px, 1fr)); }
+      .charts-row{ grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 
 <body>
 <header>
   <div class="wrap">
-    <h1>BI Trading — Operacions</h1>
-    <div class="sub">Tema fosc · KPIs + Equity/Drawdown + Distribució RENT · Dades des de Google Sheets (CSV)</div>
+    <h1>BI Trading - Operacions JJ</h1>
   </div>
 </header>
 
 <main class="wrap grid">
+  <!-- FILTERS -->
   <div class="card">
     <div class="filters">
+      <div>
+        <label>Data des de</label>
+        <input id="f_date_from" type="date" />
+      </div>
+      <div>
+        <label>Data fins a</label>
+        <input id="f_date_to" type="date" />
+      </div>
       <div>
         <label>Mes</label>
         <select id="f_month"></select>
@@ -161,12 +188,22 @@
         <label>MCAP (M) mínim</label>
         <input id="f_mcap_min" type="number" placeholder="p.ex. 0" />
       </div>
-    </div>
-    <div class="footer-note">
-      Nota: per login i privacitat real, cal backend. Aquest HTML funciona amb la fulla publicada (CSV).
+      <div>
+        <label>Resultat</label>
+        <select id="f_outcome">
+          <option value="all" selected>Tots</option>
+          <option value="win">Guanyadores</option>
+          <option value="lose">Perdedores</option>
+        </select>
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <input disabled value=" " style="opacity:0.4" />
+      </div>
     </div>
   </div>
 
+  <!-- KPIS -->
   <div class="kpis">
     <div class="card kpi"><div class="muted">PnL total (USD)</div><div class="v" id="k_pnl">—</div></div>
     <div class="card kpi"><div class="muted">Nombre d’operacions</div><div class="v" id="k_n">—</div></div>
@@ -179,30 +216,49 @@
     <div class="card kpi"><div class="muted">Ratxa màx. pèrdues</div><div class="v" id="k_ls">—</div></div>
   </div>
 
-  <div class="charts">
+  <!-- CHARTS -->
+  <div class="charts-full">
+    <!-- FULL WIDTH: Evolució PnL -->
     <div class="card">
-      <div class="muted" style="margin-bottom:10px;">Equity curve + Drawdown (separats)</div>
-      <div id="chart_equity" class="chart" style="height:240px;"></div>
-      <div id="chart_dd" class="chart" style="height:200px; margin-top:8px;"></div>
+      <div class="muted" style="margin-bottom:10px;">Evolució PnL (USD) — 1 punt per dia</div>
+      <div id="chart_equity" class="chart" style="height:420px;"></div>
     </div>
 
-    <div class="card">
-      <!-- CHANGE: selector d’agrupació Y per Dies/Mesos/Anys -->
-      <div class="row2">
-        <div class="muted">Distribució de RENT (punts)</div>
-        <div class="seg">
-          <label for="g_level">Agrupa per</label>
-          <select id="g_level">
-            <option value="day">Dies</option>
-            <option value="month" selected>Mesos</option>
-            <option value="year">Anys</option>
-          </select>
+    <!-- HALF + HALF -->
+    <div class="charts-row">
+      <div class="card">
+        <div class="row2">
+          <div class="muted">Histograma PnL (USD)</div>
+          <div class="seg">
+            <label for="h_level">Agrupa per</label>
+            <select id="h_level">
+              <option value="hour">Hores</option>
+              <option value="day" selected>Dies</option>
+              <option value="month">Mesos</option>
+            </select>
+          </div>
         </div>
+        <div id="chart_pnl_hist" class="chart"></div>
       </div>
-      <div id="chart_scatter" class="chart"></div>
+
+      <div class="card">
+        <div class="row2">
+          <div class="muted">Distribució de RENT (punts)</div>
+          <div class="seg">
+            <label for="g_level">Agrupa per</label>
+            <select id="g_level">
+              <option value="day" selected>Dies</option>
+              <option value="month">Mesos</option>
+              <option value="year">Anys</option>
+            </select>
+          </div>
+        </div>
+        <div id="chart_scatter" class="chart"></div>
+      </div>
     </div>
   </div>
 
+  <!-- JOURNAL -->
   <div class="card">
     <div class="muted" style="margin-bottom:10px;">Journal (últimes 50 operacions filtrades)</div>
     <div style="overflow:auto;">
@@ -242,7 +298,7 @@
     if (v === null || v === undefined) return null;
     const s = String(v).trim();
     if (!s) return null;
-    const cleaned = s.replace('%','').replace(/\s/g,'').replace(',', '.');
+    const cleaned = s.replace('%','').replace(/\s/g,'').replace(',', '.'); // accepta coma
     const n = Number(cleaned);
     return Number.isFinite(n) ? n : null;
   }
@@ -256,15 +312,22 @@
     return `${m[3]}-${mm}-${dd}`;
   }
 
+  function normalizeHour(h){
+    const s = String(h || "").trim();
+    if (!s) return "";
+    const m = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (!m) return s;
+    return `${m[1].padStart(2,'0')}:${m[2]}`;
+  }
+
   function monthKey(iso){ return iso ? iso.slice(0,7) : "0000-00"; }
   function yearKey(iso){ return iso ? iso.slice(0,4) : "0000"; }
 
-  // CHANGE: nivell d’agrupació per eix Y
   function groupKey(isoDate, level){
     if (!isoDate) return "0000";
-    if (level === "day") return isoDate;        // YYYY-MM-DD
-    if (level === "year") return yearKey(isoDate); // YYYY
-    return monthKey(isoDate);                   // YYYY-MM
+    if (level === "day") return isoDate;
+    if (level === "year") return yearKey(isoDate);
+    return monthKey(isoDate);
   }
 
   function fmt(n, digits=2){
@@ -293,6 +356,74 @@
     return max;
   }
 
+  // 1 punt per dia: suma pnl del dia i acumula equity
+  // A més calcula drawdown diari i retorna maxDD (mínim de dd)
+  function buildDailyEquityAndDD(trades){
+    const map = new Map(); // date -> pnl_sum
+    for (const t of trades){
+      const d = t.date;
+      if (!d) continue;
+      map.set(d, (map.get(d) ?? 0) + (t.pnl_usd ?? 0));
+    }
+    const dates = Array.from(map.keys()).sort();
+    const dailyPnl = dates.map(d => map.get(d) ?? 0);
+
+    let eq = 0;
+    let peak = 0;
+    const equity = [];
+    const drawdown = [];
+    let maxDD = 0; // serà negatiu o 0
+    for (let i=0;i<dates.length;i++){
+      eq += dailyPnl[i];
+      peak = Math.max(peak, eq);
+      const dd = eq - peak;
+      equity.push(eq);
+      drawdown.push(dd);
+      if (dd < maxDD) maxDD = dd;
+    }
+    return { dates, equity, drawdown, maxDD };
+  }
+
+  // === HISTOGRAM BUCKETS ===
+  // Per "hour" sumem totes les operacions de tots els dies en 24 buckets (hora del dia)
+  // Ordre: 15..23, 00..14
+  const HOUR_START = 15;
+
+  function hourBucket(trade){
+    const h = trade.hour || "00:00";
+    const hh = (h.length >= 2) ? Number(h.slice(0,2)) : 0;
+    return Number.isFinite(hh) ? hh : 0;
+  }
+
+  function buildHistogram(trades, level){
+    if (level === "hour"){
+      const arr = new Array(24).fill(0);
+      for (const t of trades){
+        const hh = hourBucket(t);
+        arr[hh] += (t.pnl_usd ?? 0);
+      }
+      const orderedHours = [];
+      for (let h=HOUR_START; h<24; h++) orderedHours.push(h);
+      for (let h=0; h<HOUR_START; h++) orderedHours.push(h);
+
+      const x = orderedHours.map(h => String(h).padStart(2,'0') + ":00");
+      const y = orderedHours.map(h => arr[h]);
+      return { buckets: x, values: y };
+    }
+
+    const map = new Map(); // bucket -> pnl_sum
+    for (const t of trades){
+      let b = "";
+      if (level === "month") b = monthKey(t.date);
+      else b = t.date; // day
+      if (!b) continue;
+      map.set(b, (map.get(b) ?? 0) + (t.pnl_usd ?? 0));
+    }
+    const buckets = Array.from(map.keys()).sort();
+    const values = buckets.map(b => map.get(b) ?? 0);
+    return { buckets, values };
+  }
+
   let ALL = [];
 
   async function load(){
@@ -305,25 +436,28 @@
 
     const idx = (name) => header.findIndex(h => h.toUpperCase() === name.toUpperCase());
 
-    const iDATA = idx("DATA");
+    const iDATA   = idx("DATA");
+    const iHORA   = idx("HORA");
     const iSYMBOL = idx("SYMBOL");
-    const iENT = idx("ENT");
-    const iSL = idx("SL");
-    const iTP = idx("TP");
+    const iENT    = idx("ENT");
+    const iSL     = idx("SL");
+    const iTP     = idx("TP");
     const iSHARES = idx("SHARES");
-    const iSLP = idx("% SL");
-    const iRENT = idx("RENT");
-    const iPNL = idx("GUANY USD");
-    const iFIRST = idx("FIRST UP");
-    const iMCAP = idx("MCAP (M)");
-    const iSTR = idx("STRATEGY");
-    const iOBS1 = idx("Obs");
-    const iOBS2 = idx("OBSERVACIONS");
+    const iSLP    = idx("% SL");
+    const iRENT   = idx("RENT");
+    const iPNL    = idx("GUANY USD");
+    const iFIRST  = idx("FIRST UP");
+    const iMCAP   = idx("MCAP (M)");
+    const iSTR    = idx("STRATEGY");
+    const iOBS2   = idx("OBSERVACIONS");
+    const iOBS1   = idx("Obs");
 
     const trades = [];
     for (let r=0;r<data.length;r++){
       const row = data[r];
+
       const date = toISODate(row[iDATA]);
+      const hour = (iHORA >= 0) ? normalizeHour(row[iHORA]) : "";
       const symbol = String(row[iSYMBOL]||"").trim().toUpperCase();
       const strategy = String(row[iSTR]||"").trim().toUpperCase();
 
@@ -334,11 +468,9 @@
       const rent_pct = toNum(row[iRENT]);
       const pnl_usd = toNum(row[iPNL]);
       const first_up_pct = toNum(row[iFIRST]);
-
       const mcap_musd = toNum(row[iMCAP]);
 
-      // base requerida
-      if (!date || !symbol || !strategy || entry===null || shares===null || rent_pct===null || pnl_usd===null) continue;
+      if (!date || !symbol || entry===null || shares===null || pnl_usd===null) continue;
 
       const r_multiple = (sl_pct && sl_pct !== 0) ? (rent_pct / sl_pct) : null;
 
@@ -348,7 +480,10 @@
 
       trades.push({
         trade_id: `${date.replaceAll("-","")}_${symbol}_${r+2}`,
-        date, symbol, strategy,
+        date,
+        hour,
+        symbol,
+        strategy,
         entry,
         sl: toNum(row[iSL]),
         tp: toNum(row[iTP]),
@@ -363,29 +498,33 @@
       });
     }
 
-    trades.sort((a,b)=> a.date===b.date ? a.trade_id.localeCompare(b.trade_id) : a.date.localeCompare(b.date));
-
-    let eq=0, peak=0;
-    for (const t of trades){
-      eq += (t.pnl_usd ?? 0);
-      peak = Math.max(peak, eq);
-      t.equity_usd = eq;
-      t.drawdown_usd = eq - peak;
-    }
+    trades.sort((a,b)=>{
+      const ta = a.date + " " + (a.hour || "00:00");
+      const tb = b.date + " " + (b.hour || "00:00");
+      return ta.localeCompare(tb);
+    });
 
     ALL = trades;
+
     initFilters();
 
-    // CHANGE: re-render scatter quan canvies nivell (dies/mesos/anys)
     document.getElementById("g_level").addEventListener("change", render);
+    document.getElementById("h_level").addEventListener("change", render);
+    document.getElementById("f_outcome").addEventListener("change", render);
+    document.getElementById("f_date_from").addEventListener("change", render);
+    document.getElementById("f_date_to").addEventListener("change", render);
+    document.getElementById("f_month").addEventListener("change", render);
+    document.getElementById("f_strategy").addEventListener("change", render);
+    document.getElementById("f_symbol").addEventListener("change", render);
+    document.getElementById("f_mcap_min").addEventListener("input", render);
 
     render();
   }
 
   function initFilters(){
     const months = Array.from(new Set(ALL.map(t => monthKey(t.date)))).sort();
-    const strategies = Array.from(new Set(ALL.map(t => t.strategy))).sort();
-    const symbols = Array.from(new Set(ALL.map(t => t.symbol))).sort();
+    const strategies = Array.from(new Set(ALL.map(t => t.strategy).filter(Boolean))).sort();
+    const symbols = Array.from(new Set(ALL.map(t => t.symbol).filter(Boolean))).sort();
 
     const fMonth = document.getElementById("f_month");
     const fStr = document.getElementById("f_strategy");
@@ -394,24 +533,33 @@
     fMonth.innerHTML = `<option value="">Tots</option>` + months.map(m=>`<option value="${m}">${m}</option>`).join("");
     fStr.innerHTML = `<option value="">Totes</option>` + strategies.map(s=>`<option value="${s}">${s}</option>`).join("");
     fSym.innerHTML = `<option value="">Tots</option>` + symbols.map(s=>`<option value="${s}">${s}</option>`).join("");
-
-    fMonth.addEventListener("change", render);
-    fStr.addEventListener("change", render);
-    fSym.addEventListener("change", render);
-    document.getElementById("f_mcap_min").addEventListener("input", render);
   }
 
   function getFiltered(){
-    const m = document.getElementById("f_month").value;
+    const month = document.getElementById("f_month").value;
     const st = document.getElementById("f_strategy").value;
     const sy = document.getElementById("f_symbol").value;
     const mcapMin = toNum(document.getElementById("f_mcap_min").value) ?? null;
+    const outcome = document.getElementById("f_outcome").value;
+
+    const dateFrom = document.getElementById("f_date_from").value || "";
+    const dateTo = document.getElementById("f_date_to").value || "";
 
     return ALL.filter(t => {
-      if (m && monthKey(t.date) !== m) return false;
+      // rang de dates (si s'informa)
+      if (dateFrom && t.date < dateFrom) return false;
+      if (dateTo && t.date > dateTo) return false;
+
+      // mes (opcional, addicional)
+      if (month && monthKey(t.date) !== month) return false;
+
       if (st && t.strategy !== st) return false;
       if (sy && t.symbol !== sy) return false;
       if (mcapMin !== null && (t.mcap_musd === null || t.mcap_musd < mcapMin)) return false;
+
+      if (outcome === "win" && !((t.pnl_usd ?? 0) > 0)) return false;
+      if (outcome === "lose" && !((t.pnl_usd ?? 0) < 0)) return false;
+
       return true;
     });
   }
@@ -419,7 +567,7 @@
   function render(){
     const trades = getFiltered();
 
-    // KPIs
+    // KPIs base
     const n = trades.length;
     const pnlTotal = trades.reduce((s,t)=> s+(t.pnl_usd??0), 0);
     const pnlAvg = n ? pnlTotal/n : 0;
@@ -435,8 +583,11 @@
     const rVals = trades.map(t=>t.r_multiple).filter(x=> x!==null && Number.isFinite(x));
     const expR = rVals.length ? rVals.reduce((s,x)=>s+x,0)/rVals.length : null;
 
-    const maxDD = trades.reduce((m,t)=> Math.min(m, t.drawdown_usd ?? 0), 0);
     const maxLS = computeMaxLossStreak(trades);
+
+    // Max drawdown (calculat sobre equity diari filtrat)
+    const daily = buildDailyEquityAndDD(trades);
+    const maxDD = daily.maxDD;
 
     setKpi("k_pnl", fmt(pnlTotal, 2), pnlTotal>0 ? "good" : (pnlTotal<0 ? "bad" : ""));
     setKpi("k_n", String(n));
@@ -447,63 +598,98 @@
     setKpi("k_mdd", fmt(maxDD, 2), maxDD<0 ? "bad" : "");
     setKpi("k_ls", String(maxLS));
 
-    renderEquity(trades);
+    renderEquityDaily(daily.dates, daily.equity);
+    renderPnlHistogram(trades);
     renderRentScatter(trades);
     renderTable(trades);
   }
 
-  function renderEquity(trades){
-    const x = trades.map(t=>t.date);
-    const eq = trades.map(t=>t.equity_usd ?? 0);
-    const dd = trades.map(t=>t.drawdown_usd ?? 0);
+  function renderEquityDaily(dates, equity){
+    const lineColor = getComputedStyle(document.documentElement).getPropertyValue('--equity').trim() || "#facc15";
 
-    const baseLayout = {
-      paper_bgcolor:"rgba(0,0,0,0)",
-      plot_bgcolor:"rgba(0,0,0,0)",
-      margin:{ l:50, r:20, t:10, b:40 },
-      xaxis:{ gridcolor:"rgba(36,50,68,0.35)", tickfont:{ color:"#9ca3af" } },
-      yaxis:{ gridcolor:"rgba(36,50,68,0.35)", tickfont:{ color:"#9ca3af" }, zeroline:false },
-      legend:{ font:{ color:"#9ca3af" }, orientation:"h", y:-0.25 },
+    const trace = {
+      x: dates,
+      y: equity,
+      type:"scatter",
+      mode:"lines",
+      name:"Evolució PnL (USD)",
+      line:{ color: lineColor }
     };
 
-    Plotly.newPlot(
-      "chart_equity",
-      [{ x, y:eq, type:"scatter", mode:"lines", name:"Equity (USD)" }],
-      { ...baseLayout, yaxis:{ ...baseLayout.yaxis, title:{ text:"USD", font:{ color:"#9ca3af" } } } },
-      { displayModeBar:false, responsive:true }
-    );
+    const layout = {
+      paper_bgcolor:"rgba(0,0,0,0)",
+      plot_bgcolor:"rgba(0,0,0,0)",
+      margin:{ l:55, r:20, t:10, b:45 },
+      xaxis:{ gridcolor:"rgba(36,50,68,0.20)", tickfont:{ color:"#9ca3af" } },
+      yaxis:{ gridcolor:"rgba(36,50,68,0.35)", tickfont:{ color:"#9ca3af" }, zeroline:false, title:{ text:"USD", font:{ color:"#9ca3af" } } },
+      showlegend:false
+    };
 
-    Plotly.newPlot(
-      "chart_dd",
-      [{ x, y:dd, type:"scatter", mode:"lines", name:"Drawdown (USD)" }],
-      {
-        ...baseLayout,
-        margin:{ l:50, r:20, t:10, b:35 },
-        xaxis:{ ...baseLayout.xaxis, title:{ text:"Data", font:{ color:"#9ca3af" } } },
-        yaxis:{ ...baseLayout.yaxis, title:{ text:"USD", font:{ color:"#9ca3af" } } }
-      },
-      { displayModeBar:false, responsive:true }
-    );
+    Plotly.newPlot("chart_equity", [trace], layout, { displayModeBar:false, responsive:true });
   }
 
-  // CHANGE: tooltip més petit i minimalista (sense notes)
+  function renderPnlHistogram(trades){
+    const level = document.getElementById("h_level").value; // hour|day|month
+    const { buckets, values } = buildHistogram(trades, level);
+
+    const good = getComputedStyle(document.documentElement).getPropertyValue('--good').trim() || "#22c55e";
+    const bad  = getComputedStyle(document.documentElement).getPropertyValue('--bad').trim()  || "#ef4444";
+    const colors = values.map(v => (v >= 0 ? good : bad));
+
+    const trace = {
+      x: buckets,
+      y: values,
+      type: "bar",
+      marker: { color: colors },
+      hovertemplate:
+        "<span style='font-size:11px; line-height:1.25'>" +
+        "<b>%{x}</b><br>PnL: %{y:.2f} USD" +
+        "</span><extra></extra>"
+    };
+
+    const xTitle = (level === "hour") ? "Hora (sumada tots els dies)" : (level === "month") ? "Mes" : "Dia";
+
+    const layout = {
+      paper_bgcolor:"rgba(0,0,0,0)",
+      plot_bgcolor:"rgba(0,0,0,0)",
+      margin:{ l:60, r:20, t:10, b:70 },
+      xaxis:{
+        title:{ text:xTitle, font:{ color:"#9ca3af" } },
+        gridcolor:"rgba(36,50,68,0.20)",
+        tickfont:{ color:"#9ca3af" },
+        tickangle: -45
+      },
+      yaxis:{
+        title:{ text:"PnL (USD)", font:{ color:"#9ca3af" } },
+        gridcolor:"rgba(36,50,68,0.35)",
+        tickfont:{ color:"#9ca3af" },
+        zeroline:true
+      },
+      showlegend:false
+    };
+
+    Plotly.newPlot("chart_pnl_hist", [trace], layout, { displayModeBar:false, responsive:true });
+  }
+
   function renderRentScatter(trades){
-    const level = document.getElementById("g_level").value; // day|month|year
+    const level = document.getElementById("g_level").value;
 
     const y = trades.map(t => groupKey(t.date, level));
     const x = trades.map(t => t.rent_pct ?? null);
     const pnl = trades.map(t => t.pnl_usd ?? 0);
 
-    const colors = pnl.map(v => (v >= 0 ? "#22c55e" : "#ef4444"));
+    const good = getComputedStyle(document.documentElement).getPropertyValue('--good').trim() || "#22c55e";
+    const bad  = getComputedStyle(document.documentElement).getPropertyValue('--bad').trim()  || "#ef4444";
+    const colors = pnl.map(v => (v >= 0 ? good : bad));
 
-    // Tooltip minimal: symbol + date + rent + usd
     const hoverText = trades.map(t => {
       const rent = t.rent_pct===null ? "—" : fmt(t.rent_pct,2) + "%";
       const usd = t.pnl_usd===null ? "—" : fmt(t.pnl_usd,2) + " USD";
-      return `<b>${t.symbol}</b> <span style="color:#9ca3af">(${t.strategy})</span><br>` +
-             `<span style="color:#9ca3af">${t.date}</span><br>` +
+      const h = t.hour ? ` ${t.hour}` : "";
+      return `<b>${t.symbol}</b> <span style="color:#9ca3af">(${t.strategy || "-"})</span><br>` +
+             `<span style="color:#9ca3af">${t.date}${h}</span><br>` +
              `RENT: ${rent}<br>` +
-             `GUANY: ${usd}`;
+             `PnL: ${usd}`;
     });
 
     const trace = {
@@ -512,8 +698,7 @@
       mode: "markers",
       marker: { size: 8, color: colors, line: { width: 0 } },
       text: hoverText,
-      hovertemplate: "<span style='font-size:11px; line-height:1.25'>%{text}</span><extra></extra>",
-      name: "Trades"
+      hovertemplate: "<span style='font-size:11px; line-height:1.25'>%{text}</span><extra></extra>"
     };
 
     const yTitle = (level === "day") ? "Dia" : (level === "year") ? "Any" : "Mes";
@@ -541,7 +726,6 @@
     Plotly.newPlot("chart_scatter", [trace], layout, { displayModeBar:false, responsive:true });
   }
 
-  // CHANGE: Journal afegeix Rentabilitat%, %SL i First UP%
   function renderTable(trades){
     const tbl = document.getElementById("tbl");
     const last = trades.slice(-50).reverse();
@@ -550,6 +734,7 @@
       <thead>
         <tr>
           <th>Data</th>
+          <th>Hora</th>
           <th>Símbol</th>
           <th>Estratègia</th>
           <th class="right">Rent. %</th>
@@ -567,12 +752,14 @@
           const first = (t.first_up_pct===null || !Number.isFinite(t.first_up_pct)) ? "—" : fmt(t.first_up_pct,2) + "%";
           const rent = (t.rent_pct===null || !Number.isFinite(t.rent_pct)) ? "—" : fmt(t.rent_pct,2) + "%";
           const slp  = (t.sl_pct===null || !Number.isFinite(t.sl_pct)) ? "—" : fmt(t.sl_pct,2) + "%";
+          const hora = t.hour || "—";
 
           return `
             <tr>
               <td>${t.date}</td>
+              <td>${hora}</td>
               <td><span class="pill">${t.symbol}</span></td>
-              <td>${t.strategy}</td>
+              <td>${t.strategy || "—"}</td>
               <td class="right">${rent}</td>
               <td class="right">${slp}</td>
               <td class="right">${first}</td>
@@ -587,7 +774,7 @@
   }
 
   load().catch(err=>{
-    alert("Error carregant dades: " + err.message + "\n\nSolució habitual: obre el fitxer via http://localhost (no file://) i assegura que el CSV és accessible.");
+    alert("Error carregant dades: " + err.message + "\n\nSolució habitual: obre via http://localhost (no file://) i assegura que el CSV és accessible.");
     console.error(err);
   });
 </script>
